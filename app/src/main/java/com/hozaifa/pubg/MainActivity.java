@@ -1,79 +1,180 @@
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مولّد احتمالات رموز PUBG</title>
-<style>
-  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#10151d;color:#eef3f8}
-  h1{font-size:1.45rem} p{line-height:1.7;color:#c6d0dc}
-  .card{background:#1b2532;border:1px solid #344253;border-radius:14px;padding:16px;margin:14px 0}
-  label{display:block;margin:10px 0 6px}
-  input,textarea,button{font:inherit;border-radius:9px;border:1px solid #526276;padding:10px;box-sizing:border-box}
-  input,textarea{width:100%;background:#0f1722;color:#fff}
-  textarea{min-height:130px;direction:ltr;text-align:left}
-  button{background:#2e75c5;color:white;border:0;margin:8px 4px 0 0;cursor:pointer}
-  button.secondary{background:#465568}
-  #out{min-height:220px}
-  small{color:#aab8c8}
-</style>
-</head>
-<body>
-<h1>مولّد احتمالات رموز PUBG (9 أرقام)</h1>
-<p>هذه أداة لتوليد احتمالات عشوائية اعتماداً على البادئات التي ظهرت في الأكواد التي أدخلتها. لا تتنبأ بالكود الصحيح ولا تتحقق من صلاحيته داخل PUBG.</p>
-<div class="card">
-  <label for="prefixes">البادئات (أول 3 أرقام، افصل بينها بفاصلة)</label>
-  <input id="prefixes" value="363,362,355">
-  <label for="known">الأكواد التي زودتني بها — تُستثنى من التخمينات</label>
-  <textarea id="known" spellcheck="false">363288557
-362264661
-363218083
-363180396
-362143126
-363406709
-363407709
-363401709
-363907709
-363408809
-363899179
-363899279
-363899379
-355899479
-363877179</textarea>
-  <label for="count">عدد الاحتمالات المطلوبة (بحد أقصى 500)</label>
-  <input id="count" type="number" min="1" max="500" value="50">
-  <button id="generate">ولّد احتمالات</button>
-  <button id="copy" class="secondary">نسخ النتائج</button>
-  <button id="clear" class="secondary">مسح النتائج</button>
-</div>
-<div class="card">
-  <label for="out">الاحتمالات الجديدة</label>
-  <textarea id="out" readonly placeholder="ستظهر النتائج هنا..."></textarea>
-  <small id="status">لم يتم التوليد بعد.</small>
-</div>
-<script>
-const $ = id => document.getElementById(id);
-function generate(){
-  const prefixes = [...new Set($("prefixes").value.split(",").map(x=>x.trim()).filter(x=>/^\d{3}$/.test(x)))];
-  if(!prefixes.length){$("status").textContent="أدخل بادئة صحيحة من 3 أرقام على الأقل.";return;}
-  const known = new Set($("known").value.split(/\s+/).map(x=>x.trim()).filter(x=>/^\d{9}$/.test(x)));
-  const count = Math.max(1,Math.min(500,Number($("count").value)||1));
-  const found = new Set();
-  // توزيع متساوٍ بين البادئات؛ الأرقام الستة اللاحقة عشوائية.
-  let attempts=0, maxAttempts=count*1000;
-  while(found.size<count && attempts<maxAttempts){
-    const prefix=prefixes[Math.floor(Math.random()*prefixes.length)];
-    const suffix=String(Math.floor(Math.random()*1000000)).padStart(6,"0");
-    const code=prefix+suffix;
-    if(!known.has(code)) found.add(code);
-    attempts++;
-  }
-  $("out").value=[...found].join("\n");
-  $("status").textContent=`تم توليد ${found.size} احتمالاً. هذه أرقام عشوائية وليست أكواداً مؤكدة أو مستخرجة من خوارزمية اللعبة.`;
+package com.hozaifa.pubg;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Random;
+import java.util.Set;
+
+public class MainActivity extends Activity {
+    private static final String PREFS = "hozifa_pubg_codes";
+    private static final String SAVED_CODES = "saved_codes";
+    private static final String[] PREFIXES = {"363", "362", "355"};
+    private static final String[] EXCLUDED = {
+        "363288557", "362264661", "363218083", "363180396", "362143126",
+        "363406709", "363407709", "363401709", "363907709", "363408809",
+        "363899179", "363899279", "363899379", "355899479", "363877179"
+    };
+
+    private final Random random = new Random();
+    private final Set<String> used = new LinkedHashSet<>();
+    private TextView resultView;
+    private TextView statusView;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        used.addAll(getPreferencesStore().getStringSet(SAVED_CODES, new HashSet<String>()));
+        for (String code : EXCLUDED) used.add(code);
+        buildScreen();
+        updateStatus("جاهز لتوليد الاحتمالات");
+    }
+
+    private android.content.SharedPreferences getPreferencesStore() {
+        return getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private void buildScreen() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.rgb(16, 21, 29));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(28), dp(20), dp(24));
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        TextView title = new TextView(this);
+        title.setText("حذيفه ببجي");
+        title.setTextColor(Color.rgb(235, 190, 75));
+        title.setTextSize(30);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, matchWrap());
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("مولّد احتمالات عشوائية من 9 أرقام");
+        subtitle.setTextColor(Color.LTGRAY);
+        subtitle.setTextSize(16);
+        subtitle.setGravity(Gravity.CENTER);
+        root.addView(subtitle, matchWrap());
+
+        resultView = new TextView(this);
+        resultView.setText("اضغط على زر التوليد");
+        resultView.setTextColor(Color.WHITE);
+        resultView.setTextSize(27);
+        resultView.setGravity(Gravity.CENTER);
+        resultView.setPadding(dp(8), dp(30), dp(8), dp(30));
+        root.addView(resultView, matchWrap());
+
+        Button generate = makeButton("توليد احتمال جديد");
+        generate.setOnClickListener(v -> generateCode());
+        root.addView(generate, matchWrap());
+
+        Button copy = makeButton("نسخ النتيجة");
+        copy.setOnClickListener(v -> copyCode());
+        root.addView(copy, matchWrap());
+
+        Button floating = makeButton("تفعيل النافذة العائمة");
+        floating.setOnClickListener(v -> enableFloatingWindow());
+        root.addView(floating, matchWrap());
+
+        statusView = new TextView(this);
+        statusView.setTextColor(Color.LTGRAY);
+        statusView.setTextSize(14);
+        statusView.setGravity(Gravity.CENTER);
+        statusView.setPadding(0, dp(20), 0, 0);
+        root.addView(statusView, matchWrap());
+
+        TextView note = new TextView(this);
+        note.setText("تنبيه: هذه أرقام عشوائية للتجربة وليست رموز PUBG مؤكدة، ولا يتم الاتصال بخوادم اللعبة.");
+        note.setTextColor(Color.GRAY);
+        note.setTextSize(13);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(0, dp(18), 0, 0);
+        root.addView(note, matchWrap());
+
+        scroll.addView(root);
+        setContentView(scroll);
+    }
+
+    private Button makeButton(String label) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(16);
+        return button;
+    }
+
+    private void generateCode() {
+        for (int attempt = 0; attempt < 20000; attempt++) {
+            String prefix = PREFIXES[random.nextInt(PREFIXES.length)];
+            String suffix = String.format(Locale.US, "%06d", random.nextInt(1000000));
+            String code = prefix + suffix;
+            if (used.add(code)) {
+                saveUsedCodes();
+                resultView.setText(code);
+                updateStatus("تم توليد احتمال جديد. العدد المسجل: " + used.size());
+                return;
+            }
+        }
+        updateStatus("تعذر توليد احتمال جديد حالياً");
+    }
+
+    private void saveUsedCodes() {
+        getPreferencesStore().edit().putStringSet(SAVED_CODES, new HashSet<>(used)).apply();
+    }
+
+    private void copyCode() {
+        String code = resultView.getText().toString().trim();
+        if (!code.matches("[0-9]{9}")) {
+            updateStatus("ولّد احتمالاً أولاً");
+            return;
+        }
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("PUBG possibility", code));
+            Toast.makeText(this, "تم نسخ الرقم", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void enableFloatingWindow() {
+        if (!Settings.canDrawOverlays(this)) {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+            updateStatus("فعّل السماح بالظهور فوق التطبيقات ثم ارجع للتطبيق");
+            return;
+        }
+        startService(new Intent(this, FloatingService.class));
+        updateStatus("تم تشغيل النافذة العائمة");
+    }
+
+    private void updateStatus(String message) {
+        if (statusView != null) statusView.setText(message);
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
 }
-$("generate").addEventListener("click",generate);
-$("copy").addEventListener("click",async()=>{if(!$("out").value)return;$("out").select();try{await navigator.clipboard.writeText($("out").value);$("status").textContent="تم نسخ النتائج.";}catch(e){$("status").textContent="حدد النتائج وانسخها يدوياً."; }});
-$("clear").addEventListener("click",()=>{$("out").value="";$("status").textContent="تم مسح النتائج.";});
-</script>
-</body>
-</html>
